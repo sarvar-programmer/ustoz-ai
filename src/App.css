@@ -545,3 +545,11 @@ textarea:focus {
 .user-row small {
   color: var(--mute);
 }
+
+.auth {
+  overflow-y: auto;
+}
+
+.auth .sheet { 
+  max-height: none; 
+}
