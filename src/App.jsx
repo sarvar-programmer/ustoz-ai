@@ -36,6 +36,7 @@ function Main({ me, setMe }) {
   const [nav, setNav] = useState(false)
   const [memOpen, setMemOpen] = useState(false)
   const [setOpen, setSetOpen] = useState(false)
+  const [adminOpen, setAdminOpen] = useState(false)
   const end = useRef(null)
   const cur = MODES.find((m) => m.id === mode)
   const list = hist[mode] || []
@@ -81,6 +82,7 @@ function Main({ me, setMe }) {
         <div className="side-foot">
           <button className="mem-btn" onClick={() => { setMemOpen(true); setNav(false) }}>🧾 Ustoz xotirasi</button>
           <button className="mem-btn" onClick={() => { setSetOpen(true); setNav(false) }}>⚙️ Sozlamalar</button>
+          {me.isAdmin && <button className="mem-btn" onClick={() => { setAdminOpen(true); setNav(false) }}>🛡 Foydalanuvchilar</button>}
           <button className="mem-btn" onClick={async () => { await api('/api/logout', { method: 'POST' }); setMe(null) }}>🚪 Chiqish ({me.email})</button>
         </div>
       </aside>
@@ -113,6 +115,7 @@ function Main({ me, setMe }) {
         </footer>
       </main>
 
+      {adminOpen && <Admin onClose={() => setAdminOpen(false)} />}
       {setOpen && <Settings me={me} onSave={setMe} onClose={() => setSetOpen(false)} />}
       {memOpen && (
         <div className="modal" onClick={() => setMemOpen(false)}>
@@ -133,11 +136,15 @@ function Auth({ onDone }) {
   const [reg, setReg] = useState(false)
   const [f, setF] = useState({ email: '', password: '', code: '' })
   const [err, setErr] = useState('')
+  const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   async function submit(e) {
-    e.preventDefault(); setBusy(true); setErr('')
-    try { onDone(await api(reg ? '/api/register' : '/api/login', post('POST', f))) }
+    e.preventDefault(); setBusy(true); setErr(''); setMsg('')
+    try {
+      const r = await api(reg ? '/api/register' : '/api/login', post('POST', f))
+      if (r.pending) { setMsg("Ro'yxatdan o'tdingiz. Admin tasdiqlagach kira olasiz."); setReg(false) } else onDone(r)
+    }
     catch (x) { setErr(x.message) }
     setBusy(false)
   }
@@ -147,7 +154,8 @@ function Auth({ onDone }) {
         <div className="brand"><span className="logo">U</span><div><h1>Ustoz AI</h1><p>{reg ? "Ro'yxatdan o'tish" : 'Kirish'}</p></div></div>
         <label>Email<input type="email" required value={f.email} onChange={set('email')} autoComplete="email" /></label>
         <label>Parol (kamida 8 belgi)<input type="password" required minLength={8} value={f.password} onChange={set('password')} autoComplete={reg ? 'new-password' : 'current-password'} /></label>
-        {reg && <label>Taklif kodi (agar berilgan bo'lsa)<input value={f.code} onChange={set('code')} /></label>}
+        {reg && <label>Taklif kodi<input required value={f.code} onChange={set('code')} /></label>}
+        {msg && <div className="ok">✅ {msg}</div>}
         {err && <div className="error">⚠️ {err}</div>}
         <button className="send wide" disabled={busy}>{reg ? "Ro'yxatdan o'tish" : 'Kirish'}</button>
         <p className="pre">{reg ? 'Akkauntingiz bormi? ' : "Akkaunt yo'qmi? "}<button type="button" className="link" onClick={() => { setReg(!reg); setErr('') }}>{reg ? 'Kirish' : "Ro'yxatdan o'tish"}</button></p>
@@ -174,6 +182,35 @@ function Settings({ me, onSave, onClose }) {
         <label>API kalit<input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={me.hasKey.includes(p) ? 'Saqlangan. Almashtirish uchun yangisini yozing' : 'Kalitni shu yerga qo\'ying'} autoComplete="off" /></label>
         {err && <div className="error">⚠️ {err}</div>}
         <div className="row"><button className="danger" onClick={onClose}>Bekor</button><button className="send" onClick={save}>Saqlash</button></div>
+      </div>
+    </div>
+  )
+}
+
+function Admin({ onClose }) {
+  const [list, setList] = useState([])
+  const [err, setErr] = useState('')
+  const load = () => api('/api/admin/users').then(setList).catch((e) => setErr(e.message))
+  useEffect(() => { load() }, [])
+  async function act(email, action) {
+    if (action === 'delete' && !confirm(email + " va uning barcha ma'lumotlari o'chiriladi. Davom etasizmi?")) return
+    try { await api('/api/admin/users', post('POST', { email, action })); load() } catch (e) { setErr(e.message) }
+  }
+  const label = { pending: '⏳ Kutmoqda', active: '✅ Faol', blocked: '⛔ Bloklangan' }
+  return (
+    <div className="modal" onClick={onClose}>
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <h3>🛡 Foydalanuvchilar</h3>
+        {err && <div className="error">⚠️ {err}</div>}
+        {list.map((u) => (
+          <div key={u.email} className="user-row">
+            <div><b>{u.email}</b><br /><small>{label[u.status]}</small></div>
+            {u.status !== 'active' && <button className="chip" onClick={() => act(u.email, 'approve')}>Tasdiqlash</button>}
+            {u.status === 'active' && <button className="chip" onClick={() => act(u.email, 'block')}>Bloklash</button>}
+            <button className="chip" onClick={() => act(u.email, 'delete')}>🗑</button>
+          </div>
+        ))}
+        <div className="row"><span /><button className="send" onClick={onClose}>Yopish</button></div>
       </div>
     </div>
   )

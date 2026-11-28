@@ -10,6 +10,8 @@ if (!SECRET || SECRET.length < 24) {
   console.error('.env ichida SESSION_SECRET (kamida 24 belgi) kerak. README yoki javobdagi buyruq bilan yarating.')
   process.exit(1)
 }
+const ADMIN = (process.env.ADMIN_EMAIL || '').trim().toLowerCase()
+if (!ADMIN) console.warn('OGOHLANTIRISH: .env da ADMIN_EMAIL yo\'q, hech kim foydalanuvchilarni tasdiqlay olmaydi')
 const KEY = crypto.createHash('sha256').update(SECRET).digest()
 fs.mkdirSync('data', { recursive: true })
 
@@ -52,12 +54,12 @@ const getCookie = (req) => (req.headers.cookie || '').split(';').map((s) => s.tr
 function auth(req, res, next) {
   const id = readToken(getCookie(req))
   const u = id && Object.values(users()).find((x) => x.id === id)
-  if (!u) return res.status(401).json({ error: 'AUTH' })
+  if (!u || (u.status || 'active') !== 'active') return res.status(401).json({ error: 'AUTH' })
   req.user = u
   next()
 }
 const publicUser = (u) => ({
-  email: u.email, provider: u.provider, model: u.model, hasKey: Object.keys(u.keys),
+  email: u.email, isAdmin: u.email === ADMIN, provider: u.provider, model: u.model, hasKey: Object.keys(u.keys),
   providers: Object.fromEntries(Object.entries(PROVIDERS).map(([k, v]) => [k, v.label])),
 })
 function startSession(req, res, u) {
@@ -71,13 +73,14 @@ app.post('/api/register', (req, res) => {
   const e = String(email || '').trim().toLowerCase()
   if (!/^\S+@\S+\.\S+$/.test(e) || String(password || '').length < 8)
     return res.status(400).json({ error: "Email to'g'ri bo'lsin va parol kamida 8 belgi bo'lsin" })
-  if (process.env.INVITE_CODE && code !== process.env.INVITE_CODE)
-    return res.status(403).json({ error: "Taklif kodi noto'g'ri" })
+  if (!process.env.INVITE_CODE) return res.status(403).json({ error: "Ro'yxatdan o'tish hozircha yopiq" })
+  if (!safeEq(String(code || ''), process.env.INVITE_CODE)) return res.status(403).json({ error: "Taklif kodi noto'g'ri" })
   const U = users()
   if (U[e]) return res.status(409).json({ error: 'Bu email band' })
   const salt = crypto.randomBytes(16).toString('hex')
-  U[e] = { id: crypto.randomBytes(8).toString('hex'), email: e, salt, hash: hashPw(String(password), salt), provider: 'anthropic', model: '', keys: {} }
+  U[e] = { id: crypto.randomBytes(8).toString('hex'), email: e, salt, hash: hashPw(String(password), salt), provider: 'anthropic', model: '', keys: {}, status: e === ADMIN ? 'active' : 'pending' }
   saveUsers(U)
+  if (U[e].status === 'pending') return res.json({ pending: true })
   startSession(req, res, U[e])
 })
 
@@ -94,10 +97,28 @@ app.post('/api/login', (req, res) => {
     return res.status(401).json({ error: "Email yoki parol noto'g'ri" })
   }
   tries.delete(k)
+  const st = u.status || 'active'
+  if (st === 'pending') return res.status(403).json({ error: 'Akkauntingiz hali tasdiqlanmagan. Admin tasdiqlashini kuting' })
+  if (st !== 'active') return res.status(403).json({ error: 'Akkaunt bloklangan' })
   startSession(req, res, u)
 })
 app.post('/api/logout', (_, res) => { res.setHeader('Set-Cookie', 'ustoz=; HttpOnly; Path=/; Max-Age=0'); res.json({ ok: true }) })
 app.get('/api/me', auth, (req, res) => res.json(publicUser(req.user)))
+
+const adminOnly = (req, res, next) => (req.user.email === ADMIN ? next() : res.status(403).json({ error: 'Ruxsat yo\'q' }))
+app.get('/api/admin/users', auth, adminOnly, (_, res) =>
+  res.json(Object.values(users()).map((u) => ({ email: u.email, status: u.status || 'active' }))))
+app.post('/api/admin/users', auth, adminOnly, (req, res) => {
+  const { email, action } = req.body || {}
+  const U = users(), u = U[String(email || '').toLowerCase()]
+  if (!u || u.email === ADMIN) return res.status(400).json({ error: "Foydalanuvchi topilmadi yoki admin" })
+  if (action === 'approve') u.status = 'active'
+  else if (action === 'block') u.status = 'blocked'
+  else if (action === 'delete') { delete U[u.email]; fs.rmSync(stFile(u.id), { force: true }) }
+  else return res.status(400).json({ error: "Noma'lum amal" })
+  saveUsers(U)
+  res.json({ ok: true })
+})
 
 app.put('/api/settings', auth, (req, res) => {
   const { provider, model, key } = req.body || {}
