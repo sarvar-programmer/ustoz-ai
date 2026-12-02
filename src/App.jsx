@@ -11,7 +11,7 @@ const api = async (url, opts) => {
   const r = await fetch(url, opts)
   const text = await r.text()
   let j = null
-  try { j = JSON.parse(text) } catch {}
+  try { j = JSON.parse(text) } catch { }
   if (!j) throw new Error(`Server javobi noto'g'ri (HTTP ${r.status}). API ga yetib bormayapti`)
   if (!r.ok) throw new Error(j.error || 'Xatolik')
   return j
@@ -142,6 +142,7 @@ function Auth({ onDone }) {
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const [show, setShow] = useState(false)      // ← shu qator
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   async function submit(e) {
     e.preventDefault(); setBusy(true); setErr(''); setMsg('')
