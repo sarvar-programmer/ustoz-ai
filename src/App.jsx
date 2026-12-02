@@ -9,7 +9,10 @@ const withLinks = (t) =>
 
 const api = async (url, opts) => {
   const r = await fetch(url, opts)
-  const j = await r.json()
+  const text = await r.text()
+  let j = null
+  try { j = JSON.parse(text) } catch {}
+  if (!j) throw new Error(`Server javobi noto'g'ri (HTTP ${r.status}). API ga yetib bormayapti`)
   if (!r.ok) throw new Error(j.error || 'Xatolik')
   return j
 }
@@ -32,6 +35,7 @@ function Main({ me, setMe }) {
   const [mem, setMem] = useState('')
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
+  const [show, setShow] = useState(false)
   const [err, setErr] = useState('')
   const [nav, setNav] = useState(false)
   const [memOpen, setMemOpen] = useState(false)
@@ -53,7 +57,7 @@ function Main({ me, setMe }) {
     try {
       const { reply } = await api('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: m, text }) })
       setHist((h) => ({ ...h, [m]: [...h[m], { role: 'assistant', content: reply }] }))
-      setTimeout(() => api('/api/state').then((s) => setMem(s.mem)).catch(() => {}), 5000)
+      setTimeout(() => api('/api/state').then((s) => setMem(s.mem)).catch(() => { }), 5000)
     } catch (e) {
       if (e.message === 'AUTH') return setMe(null)
       setErr(e.message)
@@ -153,7 +157,12 @@ function Auth({ onDone }) {
       <form className="sheet" onSubmit={submit}>
         <div className="brand"><span className="logo">U</span><div><h1>Ustoz AI</h1><p>{reg ? "Ro'yxatdan o'tish" : 'Kirish'}</p></div></div>
         <label>Email<input type="email" required value={f.email} onChange={set('email')} autoComplete="email" /></label>
-        <label>Parol (kamida 8 belgi)<input type="password" required minLength={8} value={f.password} onChange={set('password')} autoComplete={reg ? 'new-password' : 'current-password'} /></label>
+        <label>Parol (kamida 8 belgi)
+          <div className="pw">
+            <input type={show ? 'text' : 'password'} required minLength={8} value={f.password} onChange={set('password')} autoComplete={reg ? 'new-password' : 'current-password'} />
+            <button type="button" className="eye" onClick={() => setShow(!show)} aria-label={show ? 'Parolni yashirish' : "Parolni ko'rsatish"}>{show ? '🙈' : '👁'}</button>
+          </div>
+        </label>
         {reg && <label>Taklif kodi<input required value={f.code} onChange={set('code')} /></label>}
         {msg && <div className="ok">✅ {msg}</div>}
         {err && <div className="error">⚠️ {err}</div>}

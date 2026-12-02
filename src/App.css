@@ -550,6 +550,26 @@ textarea:focus {
   overflow-y: auto;
 }
 
-.auth .sheet { 
-  max-height: none; 
+.auth .sheet {
+  max-height: none;
+}
+
+.pw {
+  position: relative;
+}
+
+.pw input {
+  padding-right: 46px;
+}
+
+.eye {
+  position: absolute;
+  right: 6px;
+  top: calc(50% + 2px);
+  transform: translateY(-50%);
+  background: none;
+  border: 0;
+  font-size: 18px;
+  padding: 6px 8px;
+  cursor: pointer;
 }
