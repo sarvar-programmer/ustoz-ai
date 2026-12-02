@@ -1,3 +1,4 @@
+import path from 'node:path'
 import 'dotenv/config'
 import express from 'express'
 import fs from 'node:fs'
@@ -173,4 +174,8 @@ app.post('/api/chat', auth, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }) }
 })
 
-app.listen(3001, () => console.log('Ustoz AI API: http://localhost:3001'))
+app.use('/api', (_, res) => res.status(404).json({ error: 'API topilmadi' }))
+app.get('*', (_, res) => res.sendFile(path.resolve('dist/index.html')))
+
+const PORT = process.env.PORT || 3001
+app.listen(PORT, () => console.log(`Ustoz AI: http://localhost:${PORT}`))
