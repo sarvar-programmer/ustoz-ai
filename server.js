@@ -51,6 +51,16 @@ const readToken = (t) => {
 }
 const getCookie = (req) => (req.headers.cookie || '').split(';').map((s) => s.trim().split('=')).find(([k]) => k === 'ustoz')?.[1]
 
+if (process.env.RESET_ADMIN_PASSWORD && ADMIN) {
+  const U = users(), u = U[ADMIN]
+  if (u) {
+    u.salt = crypto.randomBytes(16).toString('hex')
+    u.hash = hashPw(String(process.env.RESET_ADMIN_PASSWORD), u.salt)
+    u.status = 'active'
+    saveUsers(U)
+    console.log('Admin paroli yangilandi')
+  }
+}
 /* ---------- kirish ---------- */
 function auth(req, res, next) {
   const id = readToken(getCookie(req))
